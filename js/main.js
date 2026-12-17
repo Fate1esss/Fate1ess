@@ -135,6 +135,20 @@
   };
   const save = () => { mem.set('archa.cart', state.cart); mem.set('archa.fav', [...state.fav]); mem.set('archa.cur', state.cur); };
 
+  /* ---------- backend API ---------- */
+  const api = async (url, opts) => {
+    let res;
+    try { res = await fetch(url, opts); }
+    catch (e) { const err = new Error('Нет связи с сервером'); err.status = 0; throw err; }
+    let data = null;
+    try { data = await res.json(); } catch (e) { /* not JSON */ }
+    if (!res.ok) { const err = new Error((data && data.error) || `Ошибка ${res.status}`); err.status = res.status; throw err; }
+    return data;
+  };
+  const jsonPost = (url, body) => api(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const maxFor = p => typeof p.stock === 'number' ? Math.min(20, p.stock) : 20;
+  const soldOut = p => typeof p.stock === 'number' && p.stock <= 0;
+
   const nf = new Intl.NumberFormat('ru-RU');
   const money = v => state.cur === 'USD' ? '$' + Math.round(v / USD_RATE).toLocaleString('en-US') : nf.format(v) + ' сом';
   const pct = p => Math.round((1 - p.price / p.old) * 100);
@@ -251,14 +265,18 @@
 
   /* ---------- cart ---------- */
   function addToCart(id, ci, size, qty = 1, silent) {
+    const p = byId(id);
+    if (soldOut(p)) { toast('Этого товара сейчас нет в наличии'); return; }
+    qty = Math.min(qty, maxFor(p));
     const key = `${id}|${ci}|${size}`;
     const line = state.cart.find(l => l.key === key);
-    if (line) line.qty = Math.min(line.qty + qty, 20); else state.cart.push({ key, id, ci, size, qty });
+    if (line) line.qty = Math.min(line.qty + qty, maxFor(p)); else state.cart.push({ key, id, ci, size, qty });
     save(); updateCounts('#cartBtn'); renderDrawer();
     if (!silent) toast(`${byId(id).name} в корзине`, 'Оформить', () => openDrawer('cart'));
   }
   function quickAdd(id) {
     const p = byId(id);
+    if (soldOut(p)) { toast('Этого товара сейчас нет в наличии'); return; }
     if (p.sizes.length > 1) openQuick(id, true);
     else addToCart(id, state.cardColor[id] || 0, p.sizes[0]);
   }
@@ -354,7 +372,7 @@
     dBody.innerHTML = `<div class="ship">${left ? `До бесплатной доставки по Бишкеку: <b>${money(left)}</b>` : '<b>Доставка по Бишкеку бесплатная</b>'}<div class="ship-bar"><i style="width:${w}%"></i></div></div>` + state.cart.map(lineHTML).join('');
     dFoot.hidden = false;
     dFoot.innerHTML = `<div class="total"><span>Итого</span><b>${money(sum)}</b></div>
-      <p class="drawer-note" id="checkoutNote">Промокод и способ доставки укажете при оформлении.</p>
+      <p class="drawer-note" id="checkoutNote">Укажите имя и e-mail при оформлении — заказ сохранится на сервере.</p>
       <button class="btn btn-dark btn-wide" id="checkoutBtn">Оформить заказ ${icon('arrow', 'i i-sm')}</button>`;
   }
   drawer.addEventListener('click', e => {
@@ -362,18 +380,105 @@
     if (inc || dec || rm) {
       const key = (inc || dec || rm).dataset.inc || (inc || dec || rm).dataset.dec || (inc || dec || rm).dataset.rm;
       const line = state.cart.find(l => l.key === key); if (!line) return;
-      if (inc) line.qty = Math.min(line.qty + 1, 20);
+      if (inc) line.qty = Math.min(line.qty + 1, maxFor(byId(line.id)));
       if (dec) line.qty -= 1;
       if (rm || line.qty <= 0) state.cart = state.cart.filter(l => l.key !== key);
       save(); updateCounts(); renderDrawer();
       return;
     }
-    if (e.target.closest('#checkoutBtn')) {
-      const note = $('#checkoutNote');
-      note.classList.add('is-alert');
-      note.textContent = 'Это демо-витрина: заказ не отправлен. Оформление и оплата заработают после подключения платёжной системы.';
-    }
+    if (e.target.closest('#checkoutBtn')) { openCheckout(); }
   });
+
+  /* checkout: user + orders go to the backend */
+  function openCheckout() {
+    if (!state.cart.length) return;
+    mCard.classList.add('is-narrow');
+    mBody.onclick = null; modal._repaint = null;
+    const n = cartQty(), sum = cartSum();
+    mBody.innerHTML = `<div class="checkout">
+      <p class="eyebrow">Оформление заказа</p>
+      <h2 id="modalTitle">Ваши данные</h2>
+      <p class="checkout-lead">${n} ${plural(n, 'товар', 'товара', 'товаров')} на сумму <b>${money(sum)}</b>. После подтверждения товар спишется со склада.</p>
+      <form id="checkoutForm" novalidate>
+        <label class="co-lbl" for="coName">Имя и фамилия</label>
+        <input class="co-input" id="coName" name="name" autocomplete="name" placeholder="Айбек Осмонов">
+        <label class="co-lbl" for="coEmail">E-mail</label>
+        <input class="co-input" id="coEmail" name="email" type="email" inputmode="email" autocomplete="email" placeholder="you@example.com">
+        <label class="co-lbl" for="coPhone">Телефон</label>
+        <input class="co-input" id="coPhone" name="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="+996 555 00-00-00">
+        <p class="form-err" id="coErr" hidden></p>
+        <button class="btn btn-dark btn-wide" id="coSubmit" type="submit">Подтвердить заказ ${icon('arrow', 'i i-sm')}</button>
+      </form>
+    </div>`;
+    $('#checkoutForm').addEventListener('submit', submitCheckout);
+    showLayer(modal);
+  }
+  async function submitCheckout(e) {
+    e.preventDefault();
+    const btn = $('#coSubmit'), err = $('#coErr');
+    const name = $('#coName').value.trim(), email = $('#coEmail').value.trim(), phone = $('#coPhone').value.trim();
+    const fail = msg => { err.hidden = false; err.textContent = msg; };
+    if (name.length < 2) return fail('Напишите имя и фамилию.');
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return fail('Проверьте e-mail: пример you@example.com.');
+    if (phone && !/^[+\d][\d\s()-]{5,}$/.test(phone)) return fail('Проверьте номер телефона.');
+    err.hidden = true;
+    const old = btn.innerHTML;
+    btn.disabled = true; btn.textContent = 'Отправляем заказ…';
+    if (!state.cart.length) { btn.disabled = false; btn.innerHTML = old; return fail('Корзина пуста.'); }
+    try {
+      let user = null;
+      try { user = await api('/api/users?email=' + encodeURIComponent(email)); }
+      catch (ex) { if (ex.status !== 404) throw ex; }
+      if (!user) user = await jsonPost('/api/users', { full_name: name, email, phone: phone || null });
+      if (!user || !user.id) throw new Error('Сервер не вернул данные покупателя');
+
+      const sum = cartSum(), done = [], problems = [];
+      for (const l of [...state.cart]) {
+        const p = byId(l.id);
+        if (!p.dbId) { problems.push(`${p.name}: нет связи с сервером`); continue; }
+        try {
+          const r = await jsonPost('/api/orders', { user_id: user.id, product_id: p.dbId, quantity: l.qty });
+          p.stock = r.stock_left;
+          done.push(l.key);
+        } catch (ex) { problems.push(`${p.name}: ${ex.message}`); }
+      }
+      state.cart = state.cart.filter(l => !done.includes(l.key));
+      save(); updateCounts('#cartBtn'); renderDrawer(); renderGrid();
+      if (problems.length) {
+        btn.disabled = false; btn.innerHTML = old;
+        return fail(problems.join('. ') + (done.length ? '. Оформленные позиции убраны из корзины.' : ''));
+      }
+      openOrderDone(user, done.length, sum);
+    } catch (ex) {
+      btn.disabled = false; btn.innerHTML = old;
+      fail(ex.status === 0 ? 'Нет связи с сервером. Запустите backend (python app.py) и попробуйте снова.' : ex.message);
+    }
+  }
+  function openOrderDone(user, count, sum) {
+    mBody.onclick = null; modal._repaint = null;
+    mBody.innerHTML = `<div class="checkout checkout-done">
+      <span class="empty-mark" aria-hidden="true">Λ</span>
+      <h2 id="modalTitle">Заказ оформлен</h2>
+      <p class="checkout-lead">${count} ${plural(count, 'позиция', 'позиции', 'позиций')} на сумму <b>${money(sum)}</b> сохранены на сервере и списаны со склада. Подтверждение отправим на <b>${esc(user.email)}</b>.</p>
+      <button class="btn btn-dark btn-wide" data-close>Готово</button>
+    </div>`;
+    showLayer(modal);
+  }
+
+  /* load prices and stock from the backend */
+  async function syncProducts() {
+    let data;
+    try { data = await api('/api/products'); } catch (e) { return; /* backend offline: keep the built-in catalog */ }
+    const byName = new Map((data.products || []).map(row => [row.name, row]));
+    PRODUCTS.forEach(p => {
+      const row = byName.get(p.name);
+      if (row) { p.dbId = row.id; p.price = row.price; p.stock = row.stock; }
+    });
+    renderTabs(); renderGrid();
+    if (drawerMode) renderDrawer();
+    if (openLayer === search) renderSearch();
+    if (openLayer === modal && modal._repaint) modal._repaint();
+  }
 
   /* quick view */
   const modal = $('#modal'), mBody = $('#modalBody'), mCard = $('#modalCard');
@@ -383,12 +488,15 @@
     mCard.classList.remove('is-narrow');
     const paint = () => {
       const c = p.colors[st.ci], on = state.fav.has(p.id);
+      st.qty = Math.min(st.qty, Math.max(1, maxFor(p)));
+      const stock = typeof p.stock === 'number' ? p.stock : null, out = stock === 0;
       mBody.innerHTML = `<div class="qv">
         <div class="qv-media"><img src="${IMG(c.img)}" alt="${esc(p.name)}, ${esc(c.n.toLowerCase())}" width="1000" height="1250">${badgeHTML(p)}</div>
         <div class="qv-info">
           <p class="qv-type">${esc(p.type)}</p>
           <h2 class="qv-name" id="modalTitle">${esc(p.name)}</h2>
           <p class="price">${priceHTML(p)}</p>
+          ${stock === null ? '' : `<p class="qv-stock">${out ? '<b>Нет в наличии</b>' : `В наличии: <b>${stock} шт.</b>`}</p>`}
           <p class="qv-desc">${esc(p.desc)}</p>
           <div>
             <p class="qv-lbl"><span>Цвет: <b>${esc(c.n)}</b></span></p>
@@ -401,7 +509,7 @@
           </div>
           <div class="qv-actions">
             <div class="qty" role="group" aria-label="Количество"><button data-qdec aria-label="Меньше">${icon('minus')}</button><output>${st.qty}</output><button data-qinc aria-label="Больше">${icon('plus')}</button></div>
-            <button class="btn btn-dark" data-qadd>В корзину · ${money(p.price * st.qty)}</button>
+            <button class="btn btn-dark" data-qadd${out ? ' disabled' : ''}>${out ? 'Нет в наличии' : `В корзину · ${money(p.price * st.qty)}`}</button>
             <button class="icon-btn fav-lg${on ? ' is-on' : ''}" data-fav="${p.id}" aria-pressed="${on}" aria-label="В избранное">${icon('heart')}</button>
           </div>
           <dl class="qv-details">${p.details.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
@@ -414,9 +522,10 @@
       const sw = e.target.closest('[data-qsw]'), sz = e.target.closest('[data-size]');
       if (sw) { st.ci = +sw.dataset.qsw; state.cardColor[p.id] = st.ci; paint(); renderGrid(); $(`[data-qsw="${st.ci}"]`, mBody).focus(); return; }
       if (sz) { st.size = sz.dataset.size; paint(); $(`[data-size="${CSS.escape(st.size)}"]`, mBody).focus(); return; }
-      if (e.target.closest('[data-qinc]')) { st.qty = Math.min(st.qty + 1, 20); paint(); $('[data-qinc]', mBody).focus(); return; }
+      if (e.target.closest('[data-qinc]')) { st.qty = Math.min(st.qty + 1, maxFor(p)); paint(); $('[data-qinc]', mBody).focus(); return; }
       if (e.target.closest('[data-qdec]')) { st.qty = Math.max(1, st.qty - 1); paint(); $('[data-qdec]', mBody).focus(); return; }
       if (e.target.closest('[data-qadd]')) {
+        if (soldOut(p)) { toast('Этого товара сейчас нет в наличии'); return; }
         if (!st.size) { $('#qvErr').hidden = false; $('#qvSizes').classList.add('is-error'); $('.size', mBody).focus(); return; }
         addToCart(p.id, st.ci, st.size, st.qty, true);
         hideLayer();
@@ -635,4 +744,5 @@
   /* ---------- init ---------- */
   $$('[data-cur]').forEach(b => b.setAttribute('aria-pressed', b.dataset.cur === state.cur));
   renderTabs(); renderGrid(); updateCounts();
+  syncProducts();
 })();

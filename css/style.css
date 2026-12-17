@@ -488,6 +488,25 @@ svg.i-sm{width:18px;height:18px}
   *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
 }
 
+/* ---------- backend: stock and checkout ---------- */
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.qv-stock{margin:-10px 0 0;font-size:14px;color:var(--ink-2)}
+.qv-stock b{color:var(--ink)}
+.checkout{display:grid;gap:14px;max-width:520px;margin-inline:auto;padding:40px 36px 36px}
+.checkout h2{margin:0;font:800 clamp(38px,4vw,52px)/.92 var(--f-display);text-transform:uppercase;text-wrap:balance}
+.checkout .eyebrow{margin:0}
+.checkout-lead{margin:0 0 6px;color:var(--ink-2)}
+.checkout-lead b{color:var(--ink)}
+.checkout form{display:grid;gap:6px}
+.co-lbl{margin-top:8px;font:500 12px/1.4 var(--f-mono);letter-spacing:.05em;text-transform:uppercase;color:var(--ink-2)}
+.co-input{height:48px;padding:0 16px;border:1px solid var(--line);border-radius:var(--r);background:var(--snow);color:var(--ink);font:400 15px var(--f-body);outline:none}
+.co-input:focus{border-color:var(--ink)}
+.checkout .form-err{margin:4px 0 0;color:var(--blaze-deep)}
+.checkout .btn{margin-top:14px}
+.checkout-done{justify-items:center;padding-top:56px;text-align:center}
+.checkout-done .empty-mark{font-size:84px}
+@media (max-width:560px){.checkout{padding:36px 20px 24px}}
+
 /* Styles moved from inline attributes in index.html */
 .icon-sprite{position:absolute}
 #city{padding-top:0}

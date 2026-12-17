@@ -4,9 +4,12 @@ Runs the shop site and gives the JSON API from README.md:
   - GET  /api/products            list products with prices and stock
   - GET  /api/products/<id>       one product
   - POST /api/users               create a user
+  - GET  /api/users?email=...     find a user by email
   - POST /api/orders              create an order and check the stock
   - GET  /api/orders              list orders
 
+The tables come from database/schema.sql. The first run also loads
+database/seed.sql into the products table.
 Start: python app.py  (uses SQLite file shop.db, created on first start)
 """
 
@@ -19,51 +22,10 @@ from flask import Flask, g, jsonify, request, send_from_directory
 from werkzeug.exceptions import HTTPException
 
 BASE_DIR = Path(__file__).resolve().parent
+SQL_DIR = BASE_DIR / "database"
 DB_PATH = Path(os.environ.get("SHOP_DB", BASE_DIR / "shop.db"))
 
 app = Flask(__name__)
-
-# Products match the catalog in js/main.js.
-SEED_PRODUCTS = [
-    ("Пуховик «Хан-Тенгри»", 14900, 6),
-    ("Рюкзак «Сон-Куль 28L»", 8400, 12),
-    ("Шапка «Нарын»", 2300, 25),
-    ("Кеды «Ош»", 7900, 10),
-    ("Бомбер «Ала-Арча»", 11900, 8),
-    ("Кепка «Каракол»", 2900, 20),
-    ("Флис «Суусамыр»", 4450, 15),
-    ("Бутылка «Иссык-Куль 1L»", 1900, 30),
-    ("Шорты «Чон-Кемин»", 4600, 14),
-    ("Слинг «Боом»", 3800, 18),
-    ("Дафл «Кочкор 40L»", 6900, 9),
-    ("Рюкзак «Чаткал 22L»", 5920, 11),
-    ("Сумка «Талас»", 3430, 7),
-    ("Часы «Победа»", 9900, 4),
-]
-
-SCHEMA = """
-CREATE TABLE IF NOT EXISTS users (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    full_name TEXT NOT NULL,
-    email TEXT NOT NULL UNIQUE,
-    phone TEXT
-);
-
-CREATE TABLE IF NOT EXISTS products (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    name TEXT NOT NULL,
-    price INTEGER NOT NULL,
-    stock INTEGER NOT NULL
-);
-
-CREATE TABLE IF NOT EXISTS orders (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    user_id INTEGER NOT NULL REFERENCES users(id),
-    product_id INTEGER NOT NULL REFERENCES products(id),
-    quantity INTEGER NOT NULL,
-    ordered_at TEXT NOT NULL
-);
-"""
 
 
 def connect():
@@ -76,12 +38,9 @@ def connect():
 def init_db():
     conn = connect()
     try:
-        conn.executescript(SCHEMA)
+        conn.executescript((SQL_DIR / "schema.sql").read_text(encoding="utf-8"))
         if conn.execute("SELECT COUNT(*) FROM products").fetchone()[0] == 0:
-            conn.executemany(
-                "INSERT INTO products (name, price, stock) VALUES (?, ?, ?)",
-                SEED_PRODUCTS,
-            )
+            conn.executescript((SQL_DIR / "seed.sql").read_text(encoding="utf-8"))
         conn.commit()
     finally:
         conn.close()
@@ -179,6 +138,19 @@ def create_user():
         "SELECT id, full_name, email, phone FROM users WHERE id = ?", (cur.lastrowid,)
     ).fetchone()
     return jsonify(dict(user)), 201
+
+
+@app.get("/api/users")
+def find_user():
+    email = (request.args.get("email") or "").strip().lower()
+    if not email:
+        return error(400, "email query parameter is required")
+    row = db().execute(
+        "SELECT id, full_name, email, phone FROM users WHERE email = ?", (email,)
+    ).fetchone()
+    if row is None:
+        return error(404, "User not found")
+    return jsonify(dict(row))
 
 
 @app.post("/api/orders")
