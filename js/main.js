@@ -195,8 +195,8 @@
     const ci = state.cardColor[p.id] || 0, c = p.colors[ci], on = state.fav.has(p.id);
     const sw = p.colors.length > 1 ? `<div class="swatches" role="group" aria-label="Цвет">${p.colors.map((col, i) => `<button class="sw" style="--c:${col.hex}" data-sw="${p.id}" data-i="${i}" aria-label="${esc(col.n)}" aria-pressed="${i === ci}"></button>`).join('')}</div>` : '';
     return `<article class="card" data-id="${p.id}">
-      <div class="card-media" data-quick="${p.id}">
-        <img src="${IMG(c.img)}" alt="${esc(p.name)}, ${esc(c.n.toLowerCase())}" loading="lazy" width="1000" height="1250">
+      <div class="card-media">
+        <img src="${IMG(c.img)}" alt="${esc(p.name)}, ${esc(c.n.toLowerCase())}" loading="lazy" width="1000" height="1250" data-quick="${p.id}">
         ${badgeHTML(p)}
         <button class="fav-btn${on ? ' is-on' : ''}" data-fav="${p.id}" aria-pressed="${on}" aria-label="${on ? 'Убрать из избранного' : 'В избранное'}: ${esc(p.name)}">${icon('heart')}</button>
         <button class="quick-btn" data-quick="${p.id}" tabindex="-1">Быстрый просмотр</button>
