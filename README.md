@@ -2,7 +2,7 @@
 
 Student: Fate1ess
 
-My shop sells: clothes, backpacks, bags and accessories for the mountains and the city. The shop is in Bishkek.
+My shop sells: clothes, backpacks, bags and accessories for the mountains and the city.
 
 ## 1. Backend
 
@@ -18,11 +18,11 @@ The backend is the part of the site that works on the server. Users do not see i
 
 ### What is a request? Example from my shop.
 
-A request is a message that the browser sends to the backend. Example: a user clicks the "Order" button and the page sends a request: "Create an order for user 5, product 12, quantity 1."
+A request is a message that the browser sends to the backend. E.g: a user clicks the "Order" button and the page sends a request: "Create an order for user 5, product 12, quantity 1."
 
 ### What is a response? Example from my shop.
 
-A response is the answer from the backend to the page. Example: after the order request, the backend sends back: "Order 48 is saved." When a user opens the shop page, the response is the list of products.
+A response is the answer from the backend to the page. E.g: after the order request, the backend sends back "Order 48 is saved." When a user opens the shop page, the response is the list of products.
 
 ### A user opens my shop page. What happens? (page → backend → database → backend → page)
 
@@ -39,13 +39,13 @@ A response is the answer from the backend to the page. Example: after the order 
 ### What does each table store?
 
 - `users`: the people who buy in the shop. Each row is one customer: name, email and phone.
-- `products`: the items that the shop sells. Each row is one product: name, price and stock (how many items are left). I added the column `stock` to `products`.
+- `products`: the items that the shop sells. Each row is one product: name, price and stock.
 - `orders`: the purchases. Each row is one product that one user bought: which user, which product and how many.
 
 ### What is a primary key? Example from my tables.
 
-A primary key is a column with a different number for every row. It helps to find one exact row. In my tables, `products.id` is the primary key of `products`. No two products have the same id. `users.id` and `orders.id` work the same way.
+A primary key is a column with a unqiue number for every row. It helps to find one exact row. In my tables, `products.id` is the primary key of `products`. All products have unique id. `users.id` and `orders.id` work the same way.
 
 ### How does the table orders connect users and products?
 
-The table `orders` has two links (foreign keys). The column `user_id` points to `users.id` and shows who made the order. The column `product_id` points to `products.id` and shows what item the user bought. The column `quantity` shows how many items. So one row in `orders` connects one user with one product.
+The table `orders` has two foreign keys. The column `user_id` points to `users.id` and shows who made the order. The column `product_id` points to `products.id` and shows what item the user bought. The column `quantity` shows how many items. So one row in `orders` connects one user with one product.
