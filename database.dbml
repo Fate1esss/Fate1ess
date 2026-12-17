@@ -5,6 +5,8 @@ Table users {
   full_name text
   email text
   phone text
+  password_hash text // null for guest checkout users
+  role text [default: 'user'] // 'user' or 'admin'
 }
 
 Table products {

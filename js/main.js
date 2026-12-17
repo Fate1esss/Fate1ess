@@ -131,7 +131,7 @@
     cart: (mem.get('archa.cart', []) || []).filter(l => l && byId(l.id) && byId(l.id).colors[l.ci] && l.qty > 0),
     fav: new Set((mem.get('archa.fav', []) || []).filter(byId)),
     cur: mem.get('archa.cur', 'KGS') === 'USD' ? 'USD' : 'KGS',
-    tab: 'all', showAll: false, cardColor: {}
+    tab: 'all', showAll: false, cardColor: {}, user: null
   };
   const save = () => { mem.set('archa.cart', state.cart); mem.set('archa.fav', [...state.fav]); mem.set('archa.cur', state.cur); };
 
@@ -393,19 +393,19 @@
   function openCheckout() {
     if (!state.cart.length) return;
     mCard.classList.add('is-narrow');
-    mBody.onclick = null; modal._repaint = null;
-    const n = cartQty(), sum = cartSum();
+    mBody.onclick = null; mBody.onsubmit = null; modal._repaint = null;
+    const n = cartQty(), sum = cartSum(), u = state.user;
     mBody.innerHTML = `<div class="checkout">
       <p class="eyebrow">Оформление заказа</p>
       <h2 id="modalTitle">Ваши данные</h2>
       <p class="checkout-lead">${n} ${plural(n, 'товар', 'товара', 'товаров')} на сумму <b>${money(sum)}</b>. После подтверждения товар спишется со склада.</p>
       <form id="checkoutForm" novalidate>
         <label class="co-lbl" for="coName">Имя и фамилия</label>
-        <input class="co-input" id="coName" name="name" autocomplete="name" placeholder="Айбек Осмонов">
+        <input class="co-input" id="coName" name="name" autocomplete="name" placeholder="Айбек Осмонов" value="${u ? esc(u.full_name) : ''}">
         <label class="co-lbl" for="coEmail">E-mail</label>
-        <input class="co-input" id="coEmail" name="email" type="email" inputmode="email" autocomplete="email" placeholder="you@example.com">
+        <input class="co-input" id="coEmail" name="email" type="email" inputmode="email" autocomplete="email" placeholder="you@example.com" value="${u ? esc(u.email) : ''}">
         <label class="co-lbl" for="coPhone">Телефон</label>
-        <input class="co-input" id="coPhone" name="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="+996 555 00-00-00">
+        <input class="co-input" id="coPhone" name="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="+996 555 00-00-00" value="${u && u.phone ? esc(u.phone) : ''}">
         <p class="form-err" id="coErr" hidden></p>
         <button class="btn btn-dark btn-wide" id="coSubmit" type="submit">Подтвердить заказ ${icon('arrow', 'i i-sm')}</button>
       </form>
@@ -426,9 +426,11 @@
     btn.disabled = true; btn.textContent = 'Отправляем заказ…';
     if (!state.cart.length) { btn.disabled = false; btn.innerHTML = old; return fail('Корзина пуста.'); }
     try {
-      let user = null;
-      try { user = await api('/api/users?email=' + encodeURIComponent(email)); }
-      catch (ex) { if (ex.status !== 404) throw ex; }
+      let user = state.user && state.user.email === email.toLowerCase() ? state.user : null;
+      if (!user) {
+        try { user = await api('/api/users?email=' + encodeURIComponent(email)); }
+        catch (ex) { if (ex.status !== 404) throw ex; }
+      }
       if (!user) user = await jsonPost('/api/users', { full_name: name, email, phone: phone || null });
       if (!user || !user.id) throw new Error('Сервер не вернул данные покупателя');
 
@@ -465,6 +467,101 @@
     showLayer(modal);
   }
 
+  /* account: registration, login, logout */
+  function renderAuth() {
+    const u = state.user;
+    const label = u ? (u.role === 'admin' ? 'Админ' : u.full_name.split(/\s+/)[0]) : 'Войти';
+    $$('.auth-lbl').forEach(el => { el.textContent = label; });
+  }
+  const authErr = ex => ex.status === 0
+    ? 'Нет связи с сервером. Запустите backend (python app.py) и попробуйте снова.'
+    : ex.status === 401 ? 'Неверный e-mail или пароль.'
+    : ex.status === 409 ? 'Этот e-mail уже зарегистрирован. Войдите.'
+    : ex.message;
+  function authDone(user, msg) {
+    state.user = user; renderAuth(); hideLayer();
+    toast(msg + (user.role === 'admin' ? ' Вы администратор: откройте личный кабинет.' : ''));
+  }
+  function openAuth() {
+    if (state.user) return openAccount();
+    mCard.classList.add('is-narrow');
+    mBody.onclick = null; mBody.onsubmit = submitAuth; modal._repaint = null;
+    let mode = 'login';
+    const paint = () => {
+      const reg = mode === 'register';
+      mBody.innerHTML = `<div class="auth checkout">
+        <p class="eyebrow">${reg ? 'Новый покупатель' : 'Личный кабинет'}</p>
+        <h2 id="modalTitle">${reg ? 'Регистрация' : 'Вход'}</h2>
+        <div class="auth-tabs" role="tablist" aria-label="Вход или регистрация">
+          <button type="button" class="auth-tab" role="tab" data-authmode="login" aria-selected="${!reg}">Вход</button>
+          <button type="button" class="auth-tab" role="tab" data-authmode="register" aria-selected="${reg}">Регистрация</button>
+        </div>
+        <form id="authForm" data-mode="${mode}" novalidate>
+          ${reg ? `<label class="co-lbl" for="auName">Имя и фамилия</label>
+          <input class="co-input" id="auName" name="name" autocomplete="name" placeholder="Айбек Осмонов">` : ''}
+          <label class="co-lbl" for="auEmail">E-mail</label>
+          <input class="co-input" id="auEmail" name="email" type="email" inputmode="email" autocomplete="${reg ? 'email' : 'username'}" placeholder="you@example.com">
+          ${reg ? `<label class="co-lbl" for="auPhone">Телефон</label>
+          <input class="co-input" id="auPhone" name="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="+996 555 00-00-00">` : ''}
+          <label class="co-lbl" for="auPass">Пароль</label>
+          <input class="co-input" id="auPass" name="password" type="password" autocomplete="${reg ? 'new-password' : 'current-password'}" placeholder="${reg ? 'Не меньше 6 символов' : 'Ваш пароль'}">
+          <p class="form-err" id="auErr" hidden></p>
+          <button class="btn btn-dark btn-wide" id="auSubmit" type="submit">${reg ? 'Создать аккаунт' : 'Войти'} ${icon('arrow', 'i i-sm')}</button>
+        </form>
+      </div>`;
+    };
+    paint();
+    mBody.onclick = e => {
+      const t = e.target.closest('[data-authmode]');
+      if (t && t.dataset.authmode !== mode) { mode = t.dataset.authmode; paint(); }
+    };
+    showLayer(modal);
+  }
+  async function submitAuth(e) {
+    if (!e.target || e.target.id !== 'authForm') return;
+    e.preventDefault();
+    const form = e.target, reg = form.dataset.mode === 'register';
+    const btn = $('#auSubmit'), err = $('#auErr'), old = btn.innerHTML;
+    const email = $('#auEmail').value.trim(), pass = $('#auPass').value;
+    const fail = msg => { btn.disabled = false; btn.innerHTML = old; err.hidden = false; err.textContent = msg; };
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return fail('Проверьте e-mail: пример you@example.com.');
+    let body;
+    if (reg) {
+      const name = $('#auName').value.trim(), phone = $('#auPhone').value.trim();
+      if (name.length < 2) return fail('Напишите имя и фамилию.');
+      if (phone && !/^[+\d][\d\s()-]{5,}$/.test(phone)) return fail('Проверьте номер телефона.');
+      if (pass.length < 6) return fail('Пароль должен быть не короче 6 символов.');
+      body = { full_name: name, email, phone: phone || null, password: pass };
+    } else body = { email, password: pass };
+    err.hidden = true;
+    btn.disabled = true; btn.textContent = reg ? 'Создаём аккаунт…' : 'Входим…';
+    try {
+      const user = await jsonPost(reg ? '/api/register' : '/api/login', body);
+      authDone(user, reg ? 'Аккаунт создан.' : 'Вы вошли.');
+    } catch (ex) { fail(authErr(ex)); }
+  }
+  function openAccount() {
+    const u = state.user;
+    mCard.classList.add('is-narrow');
+    mBody.onsubmit = null; mBody.onclick = null; modal._repaint = null;
+    mBody.innerHTML = `<div class="auth checkout">
+      <p class="eyebrow">Личный кабинет</p>
+      <h2 id="modalTitle">${esc(u.full_name)}</h2>
+      <p class="checkout-lead">${esc(u.email)}${u.phone ? ' · ' + esc(u.phone) : ''}${u.role === 'admin' ? ' · администратор' : ''}</p>
+      ${u.role === 'admin' ? `<a class="btn btn-dark btn-wide" href="/admin">Админ-панель ${icon('arrow', 'i i-sm')}</a>` : ''}
+      <button class="btn btn-outline btn-wide" type="button" data-logout>Выйти</button>
+    </div>`;
+    showLayer(modal);
+  }
+  async function doLogout() {
+    try { await jsonPost('/api/logout', {}); } catch (ex) { /* session may already be gone */ }
+    state.user = null; renderAuth(); hideLayer(); toast('Вы вышли из аккаунта');
+  }
+  async function loadMe() {
+    try { const d = await api('/api/me'); state.user = d && d.user ? d.user : null; } catch (ex) { state.user = null; }
+    renderAuth();
+  }
+
   /* load prices and stock from the backend */
   async function syncProducts() {
     let data;
@@ -486,6 +583,7 @@
     const p = byId(id);
     const st = { ci: state.cardColor[id] || 0, size: p.sizes.length === 1 ? p.sizes[0] : null, qty: 1 };
     mCard.classList.remove('is-narrow');
+    mBody.onsubmit = null;
     const paint = () => {
       const c = p.colors[st.ci], on = state.fav.has(p.id);
       st.qty = Math.min(st.qty, Math.max(1, maxFor(p)));
@@ -546,7 +644,7 @@
   function openArticle(i) {
     const a = POSTS[i];
     mCard.classList.add('is-narrow');
-    mBody.onclick = null; modal._repaint = null;
+    mBody.onclick = null; mBody.onsubmit = null; modal._repaint = null;
     mBody.innerHTML = `<article class="art"><img src="${IMG(a.img)}" alt=""><div class="art-body">
       <p class="post-meta post-meta-flush"><b>${a.tag}</b><span>${a.date}</span><span>${a.read} чтения</span></p>
       <h2 id="modalTitle">${a.title}</h2>${a.body.map(t => `<p>${t}</p>`).join('')}
@@ -586,9 +684,11 @@
 
   /* ---------- global delegation ---------- */
   document.addEventListener('click', e => {
-    const t = e.target.closest('[data-fav],[data-add],[data-quick],[data-sw],[data-goto],[data-article],[data-toast],[data-close],[data-open-fav],[data-cur]');
+    const t = e.target.closest('[data-fav],[data-add],[data-quick],[data-sw],[data-goto],[data-article],[data-toast],[data-close],[data-open-fav],[data-cur],[data-auth],[data-logout]');
     if (!t) return;
     if (t.dataset.close !== undefined) { hideLayer(); return; }
+    if (t.hasAttribute('data-auth')) { openAuth(); return; }
+    if (t.hasAttribute('data-logout')) { doLogout(); return; }
     if (t.dataset.fav) { e.preventDefault(); e.stopPropagation(); toggleFav(t.dataset.fav); if (modal._repaint && openLayer === modal) modal._repaint(); return; }
     if (t.dataset.sw) {
       e.stopPropagation();
@@ -744,5 +844,6 @@
   /* ---------- init ---------- */
   $$('[data-cur]').forEach(b => b.setAttribute('aria-pressed', b.dataset.cur === state.cur));
   renderTabs(); renderGrid(); updateCounts();
+  loadMe();
   syncProducts();
 })();

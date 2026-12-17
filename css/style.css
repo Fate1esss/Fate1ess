@@ -507,6 +507,34 @@ svg.i-sm{width:18px;height:18px}
 .checkout-done .empty-mark{font-size:84px}
 @media (max-width:560px){.checkout{padding:36px 20px 24px}}
 
+/* ---------- registration and admin ---------- */
+.auth-tabs{display:flex;gap:6px;padding:4px;border:1px solid var(--line);border-radius:999px;background:var(--snow)}
+.auth-tab{flex:1;height:38px;border:0;border-radius:999px;background:transparent;color:var(--ink-2);font:500 13px/1 var(--f-body);cursor:pointer}
+.auth-tab[aria-selected="true"]{background:var(--ink);color:var(--snow)}
+.auth .btn-outline{margin-top:4px}
+.page-admin{min-height:100vh;background:var(--paper);color:var(--ink)}
+.adm-hdr{position:sticky;top:0;z-index:10;background:var(--paper);border-bottom:1px solid var(--line)}
+.adm-hdr-in{display:flex;align-items:center;gap:16px;min-height:64px;flex-wrap:wrap;padding-block:8px}
+.adm-title{margin:0;font:500 12px/1 var(--f-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--ink-2)}
+.adm-user{display:flex;align-items:center;gap:10px;margin-left:auto;flex-wrap:wrap;font-size:13px}
+.adm-user span{color:var(--ink-2)}
+.adm-main{padding-block:32px 64px;display:grid;gap:36px}
+.adm-gate{display:grid;place-items:center;min-height:50vh}
+.adm-gate-card{display:grid;justify-items:center;gap:10px;max-width:460px;text-align:center}
+.adm-gate-card h1{margin:0;font:800 clamp(30px,4vw,44px)/.95 var(--f-display);text-transform:uppercase}
+.adm-gate-card p{margin:0;color:var(--ink-2)}
+.adm-gate-card .empty-mark{font-size:64px}
+.adm-sec{display:grid;gap:8px}
+.adm-sec h2{margin:0;font:800 clamp(28px,3vw,38px)/.95 var(--f-display);text-transform:uppercase}
+.adm-sub{margin:0;color:var(--ink-2);font-size:14px}
+.adm-table-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:var(--r);background:var(--snow)}
+.adm-table{width:100%;border-collapse:collapse;font-size:14px}
+.adm-table th{padding:10px 14px;text-align:left;font:500 11px/1.2 var(--f-mono);letter-spacing:.06em;text-transform:uppercase;color:var(--ink-2);border-bottom:1px solid var(--line);white-space:nowrap}
+.adm-table td{padding:8px 14px;border-bottom:1px solid var(--line);vertical-align:middle}
+.adm-table tr:last-child td{border-bottom:0}
+.adm-num{width:104px;height:38px;padding:0 10px;font-size:14px}
+.adm-empty{padding:20px 14px;color:var(--ink-2);text-align:center}
+
 /* Styles moved from inline attributes in index.html */
 .icon-sprite{position:absolute}
 #city{padding-top:0}
