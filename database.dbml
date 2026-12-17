@@ -1,0 +1,24 @@
+// ARCHA Mountain Project database schema
+// Paste this into dbdiagram.io to view or edit the diagram.
+
+Table users {
+  id integer [primary key]
+  full_name text
+  email text
+  phone text
+}
+
+Table products {
+  id integer [primary key]
+  name text
+  price integer
+  stock integer
+}
+
+Table orders {
+  id integer [primary key]
+  user_id integer [ref: > users.id]
+  product_id integer [ref: > products.id]
+  quantity integer
+  ordered_at date
+}
