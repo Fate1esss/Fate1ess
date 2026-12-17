@@ -1,5 +1,4 @@
-// ARCHA Mountain Project database schema
-// Paste this into dbdiagram.io to view or edit the diagram.
+// ARCHA Mountain Project database
 
 Table users {
   id integer [primary key]
